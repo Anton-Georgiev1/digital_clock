@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     import customtkinter as ctk
 
 DEFAULT_FONT_SIZE = 64
-MIN_FONT_SIZE = 28
+MIN_FONT_SIZE = 14
 MAX_FONT_SIZE = 120
 
 DATE_FORMATS: list[tuple[str, str]] = [
@@ -19,34 +19,6 @@ DATE_FORMATS: list[tuple[str, str]] = [
     ("YYYY-MM-DD", "%Y-%m-%d"),
     ("Day & Date", "%a, %d %b"),
 ]
-
-WINDOW_POSITIONS: list[str] = [
-    "Center",
-    "Bottom Right",
-    "Bottom Left",
-    "Top Right",
-    "Top Left",
-]
-
-
-def compute_window_coordinates(
-    position: str,
-    screen_w: int,
-    screen_h: int,
-    win_w: int,
-    win_h: int,
-    margin: int = 24,
-) -> tuple[int, int]:
-    """Calculate (x, y) window coordinates for Center or any screen corner."""
-    if position == "Bottom Right":
-        return max(0, screen_w - win_w - margin), max(0, screen_h - win_h - margin - 36)
-    if position == "Bottom Left":
-        return margin, max(0, screen_h - win_h - margin - 36)
-    if position == "Top Right":
-        return max(0, screen_w - win_w - margin), margin
-    if position == "Top Left":
-        return margin, margin
-    return max(0, (screen_w - win_w) // 2), max(0, (screen_h - win_h) // 2)
 
 THEMES: dict[str, dict[str, str]] = {
     "Obsidian": {

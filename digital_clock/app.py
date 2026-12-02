@@ -13,10 +13,13 @@ import customtkinter as ctk
 from .alarm import format_alarm_console_message, parse_alarm_time
 from .settings_dialog import open_settings_dialog
 from .themes import (
+    DATE_FORMATS,
     DEFAULT_FONT_SIZE,
     MAX_FONT_SIZE,
     MIN_FONT_SIZE,
     THEMES,
+    WINDOW_POSITIONS,
+    compute_window_coordinates,
     pick_mono_family,
     pick_sans_family,
 )
@@ -28,7 +31,7 @@ class DigitalClockApp:
     def __init__(self, root: ctk.CTk) -> None:
         self.root = root
         self.root.title("Digital Clock")
-        self.root.geometry("760x500")
+        self.root.geometry("780x500")
         self.root.minsize(640, 340)
         self.root.resizable(False, False)
 
@@ -39,9 +42,13 @@ class DigitalClockApp:
         self.mode = "clock"  # "clock" | "stopwatch" | "timer" | "alarm"
         self.theme_names = list(THEMES.keys())
         self.theme_index = 0
+        self.date_format_index = 0
         self.is_24h = False
         self.show_seconds = True
         self.compact_mode = False
+        self.widget_mode = False
+        self.keep_on_top = False
+        self.window_position = "Center"
         self.alpha = 1.0
 
         # Appearance customization overrides (Settings menu)
@@ -133,6 +140,14 @@ class DigitalClockApp:
             )
         settings_menu.add_cascade(label="Color Preset", menu=theme_menu)
 
+        date_menu = tk.Menu(settings_menu, tearoff=0)
+        for idx, (label, _) in enumerate(DATE_FORMATS):
+            date_menu.add_command(
+                label=label,
+                command=lambda i=idx: self.set_date_format(i),
+            )
+        settings_menu.add_cascade(label="Date Format", menu=date_menu)
+
         settings_menu.add_separator()
         settings_menu.add_command(
             label="Reset Custom Appearance",
@@ -156,10 +171,10 @@ class DigitalClockApp:
 
         self.mode_buttons: dict[str, ctk.CTkButton] = {}
         for key, label, btn_w in [
-            ("clock", "Clock", 76),
-            ("stopwatch", "Stopwatch", 90),
-            ("timer", "Timer", 76),
-            ("alarm", "Alarm", 76),
+            ("clock", "Clock", 68),
+            ("stopwatch", "Stopwatch", 86),
+            ("timer", "Timer", 68),
+            ("alarm", "Alarm", 68),
         ]:
             btn = ctk.CTkButton(
                 self.mode_bar,
@@ -180,18 +195,29 @@ class DigitalClockApp:
             self.window_bar,
             text="Settings",
             font=self.font_ui_sm,
-            width=76,
+            width=70,
             height=30,
             corner_radius=8,
             command=lambda: open_settings_dialog(self),
         )
         self.btn_settings.pack(side="left", padx=(0, 6))
 
+        self.btn_position = ctk.CTkButton(
+            self.window_bar,
+            text="Position",
+            font=self.font_ui_sm,
+            width=74,
+            height=30,
+            corner_radius=8,
+            command=self._open_position_menu,
+        )
+        self.btn_position.pack(side="left", padx=(0, 6))
+
         self.btn_compact = ctk.CTkButton(
             self.window_bar,
             text="Compact",
             font=self.font_ui_sm,
-            width=78,
+            width=74,
             height=30,
             corner_radius=8,
             command=self.toggle_compact,
@@ -202,12 +228,22 @@ class DigitalClockApp:
             self.window_bar,
             text="Theme",
             font=self.font_ui_sm,
-            width=118,
+            width=114,
             height=30,
             corner_radius=8,
             command=self.cycle_theme,
         )
         self.btn_theme.pack(side="left")
+
+        self.btn_restore_widget = ctk.CTkButton(
+            self.header_frame,
+            text="Show Controls",
+            font=self.font_ui_sm,
+            width=106,
+            height=26,
+            corner_radius=8,
+            command=self.exit_widget_mode,
+        )
 
         # Mode-specific interactive controls (packed BEFORE center_frame so large fonts never hide options)
         self.controls_frame = ctk.CTkFrame(self.root, fg_color="transparent")
@@ -354,14 +390,18 @@ class DigitalClockApp:
         if self.mode == "clock":
             fmt_label = "24-Hour" if self.is_24h else "12-Hour"
             sec_label = "Hide Seconds" if self.show_seconds else "Show Seconds"
+            date_label = DATE_FORMATS[self.date_format_index][0]
             self.make_button(
-                row, f"Format: {fmt_label}", self.toggle_24h, primary=True, width=138
+                row, f"Format: {fmt_label}", self.toggle_24h, primary=True, width=132
             ).pack(side="left", padx=4)
-            self.make_button(row, sec_label, self.toggle_seconds, width=118).pack(
+            self.make_button(row, sec_label, self.toggle_seconds, width=112).pack(
                 side="left", padx=4
             )
             self.make_button(
-                row, "Appearance Settings", lambda: open_settings_dialog(self), width=158
+                row, f"Date: {date_label}", self.cycle_date_format, width=132
+            ).pack(side="left", padx=4)
+            self.make_button(
+                row, "Appearance Settings", lambda: open_settings_dialog(self), width=150
             ).pack(side="left", padx=4)
 
         elif self.mode == "stopwatch":
@@ -517,6 +557,12 @@ class DigitalClockApp:
             hover_color=t["hover"],
             text_color=t["fg"],
         )
+        self.btn_position.configure(
+            fg_color=t["accent"] if self.window_position != "Center" else t["surface"],
+            hover_color=t["accent_hover"] if self.window_position != "Center" else t["hover"],
+            text_color=t["accent_fg"] if self.window_position != "Center" else t["fg"],
+            text="Position" if self.window_position == "Center" else self.window_position,
+        )
         self.btn_compact.configure(
             fg_color=t["accent"] if self.compact_mode else t["surface"],
             hover_color=t["accent_hover"] if self.compact_mode else t["hover"],
@@ -527,6 +573,11 @@ class DigitalClockApp:
             hover_color=t["hover"],
             text_color=t["fg"],
             text=self.theme_names[self.theme_index],
+        )
+        self.btn_restore_widget.configure(
+            fg_color=t["surface"],
+            hover_color=t["hover"],
+            text_color=t["fg"],
         )
 
         self.lbl_time.configure(text_color=t["fg"])
@@ -568,20 +619,28 @@ class DigitalClockApp:
             self.apply_theme()
 
     def _ensure_window_fits(self) -> None:
-        """Keep the window sized cleanly so neither large fonts nor controls clip."""
+        """Keep the window sized cleanly and anchored to the selected screen corner."""
         self.root.update_idletasks()
-        base_w = 680 if self.compact_mode else 760
-        base_h = 370 if self.compact_mode else 500
+        if self.widget_mode:
+            base_w, base_h = 380, 175
+        elif self.compact_mode:
+            base_w, base_h = 720, 390
+        else:
+            base_w, base_h = 780, 500
         req_w = max(base_w, self.root.winfo_reqwidth() + 16)
         req_h = max(base_h, self.root.winfo_reqheight() + 12)
-        self.root.geometry(f"{req_w}x{req_h}")
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        x, y = compute_window_coordinates(self.window_position, screen_w, screen_h, req_w, req_h)
+        self.root.geometry(f"{req_w}x{req_h}+{x}+{y}")
 
     def _apply_clock_font_size(self) -> None:
-        effective = (
-            max(MIN_FONT_SIZE, int(self.clock_font_size * 0.72))
-            if self.compact_mode
-            else self.clock_font_size
-        )
+        if self.widget_mode:
+            effective = max(MIN_FONT_SIZE, int(self.clock_font_size * 0.72))
+        elif self.compact_mode:
+            effective = max(MIN_FONT_SIZE, int(self.clock_font_size * 0.72))
+        else:
+            effective = self.clock_font_size
         self.font_clock.configure(size=effective)
         self.font_ampm.configure(size=max(12, int(effective * 0.28)))
         self._ensure_window_fits()
@@ -590,6 +649,13 @@ class DigitalClockApp:
         clamped = max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, int(size)))
         self.clock_font_size = clamped
         self._apply_clock_font_size()
+
+    def set_date_format(self, index: int) -> None:
+        self.date_format_index = index % len(DATE_FORMATS)
+        self._render_mode_controls()
+
+    def cycle_date_format(self) -> None:
+        self.set_date_format(self.date_format_index + 1)
 
     def select_theme(self, index: int) -> None:
         self.theme_index = index % len(self.theme_names)
@@ -600,8 +666,80 @@ class DigitalClockApp:
     def reset_appearance(self) -> None:
         self.custom_bg = None
         self.custom_fg = None
+        self.date_format_index = 0
         self.set_font_size(DEFAULT_FONT_SIZE)
         self.apply_theme()
+
+    # Window position & widget mode
+    def _open_position_menu(self) -> None:
+        menu = tk.Menu(self.root, tearoff=0)
+        for pos in WINDOW_POSITIONS:
+            prefix = "✓ " if self.window_position == pos else "   "
+            menu.add_command(
+                label=f"{prefix}{pos}",
+                command=lambda p=pos: self.set_window_position(p),
+            )
+        menu.add_separator()
+        widget_prefix = "✓ " if self.widget_mode else "   "
+        menu.add_command(
+            label=f"{widget_prefix}Clock & Date Only",
+            command=self.toggle_widget_mode,
+        )
+        top_prefix = "✓ " if self.keep_on_top else "   "
+        menu.add_command(
+            label=f"{top_prefix}Keep Window on Top",
+            command=self.toggle_keep_on_top,
+        )
+
+        x = self.btn_position.winfo_rootx()
+        y = self.btn_position.winfo_rooty() + self.btn_position.winfo_height() + 4
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def set_window_position(self, position: str) -> None:
+        self.window_position = position
+        self.apply_theme()
+        self._ensure_window_fits()
+
+    def toggle_keep_on_top(self) -> None:
+        self.keep_on_top = not self.keep_on_top
+        self.root.attributes("-topmost", self.keep_on_top)
+
+    def toggle_widget_mode(self) -> None:
+        self.widget_mode = not self.widget_mode
+        if self.widget_mode:
+            self.mode = "clock"
+            self.mode_bar.pack_forget()
+            self.window_bar.pack_forget()
+            self.controls_frame.pack_forget()
+            self.lbl_meta.pack_forget()
+            self.btn_restore_widget.pack(side="right")
+            self.header_frame.pack_configure(padx=12, pady=(8, 0))
+            self.center_frame.pack_configure(padx=16, pady=(0, 12))
+        else:
+            self.btn_restore_widget.pack_forget()
+            self.mode_bar.pack(side="left")
+            self.window_bar.pack(side="right")
+            self.controls_frame.pack(fill="x", side="bottom", padx=20, pady=(4, 14))
+            self.center_frame.pack_forget()
+            self.center_frame.pack(expand=True, fill="both", padx=24, pady=12)
+            if self.compact_mode:
+                self.lbl_meta.pack_forget()
+                self.lbl_shortcuts.pack_forget()
+                self.header_frame.pack_configure(padx=14, pady=(10, 4))
+                self.center_frame.pack_configure(padx=16, pady=4)
+                self.controls_frame.pack_configure(padx=14, pady=(2, 10))
+            else:
+                self.lbl_meta.pack(pady=(4, 0))
+                self.lbl_shortcuts.pack(side="right")
+        self.apply_theme()
+        self._apply_clock_font_size()
+
+    def exit_widget_mode(self) -> None:
+        if self.widget_mode:
+            self.toggle_widget_mode()
 
     # Actions
     def set_mode(self, mode: str) -> None:
@@ -624,16 +762,18 @@ class DigitalClockApp:
         self.apply_theme()
 
     def toggle_compact(self) -> None:
+        if self.widget_mode:
+            self.exit_widget_mode()
         self.compact_mode = not self.compact_mode
         if self.compact_mode:
             self.lbl_meta.pack_forget()
-            self.utility_row.pack_forget()
+            self.lbl_shortcuts.pack_forget()
             self.header_frame.pack_configure(padx=14, pady=(10, 4))
             self.center_frame.pack_configure(padx=16, pady=4)
             self.controls_frame.pack_configure(padx=14, pady=(2, 10))
         else:
             self.lbl_meta.pack(pady=(4, 0))
-            self.utility_row.pack(fill="x", pady=(12, 0))
+            self.lbl_shortcuts.pack(side="right")
             self.header_frame.pack_configure(padx=20, pady=(14, 6))
             self.center_frame.pack_configure(padx=24, pady=12)
             self.controls_frame.pack_configure(padx=20, pady=(4, 14))
@@ -847,7 +987,8 @@ class DigitalClockApp:
                 self.lbl_time.configure(text=now.strftime(fmt), text_color=t["fg"])
                 self._set_ampm_text(now.strftime("%p"))
 
-            self.lbl_subtitle.configure(text=now.strftime("%A, %B %d, %Y"))
+            _, date_fmt = DATE_FORMATS[self.date_format_index]
+            self.lbl_subtitle.configure(text=now.strftime(date_fmt))
             tz_name = now.tzname() or "Local"
             utc_offset = now.strftime("%z")
             formatted_offset = (

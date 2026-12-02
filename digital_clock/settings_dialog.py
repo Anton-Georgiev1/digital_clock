@@ -169,7 +169,7 @@ def open_settings_dialog(app: DigitalClockApp) -> None:
     # Quick size presets
     preset_row = ctk.CTkFrame(container, fg_color="transparent")
     preset_row.pack(fill="x", pady=(0, 16))
-    for label, sz in [("42 pt", 42), ("64 pt", 64), ("84 pt", 84), ("104 pt", 104)]:
+    for label, sz in [("18 pt", 18), ("42 pt", 42), ("64 pt", 64), ("96 pt", 96)]:
         def set_preset(s: int = sz) -> None:
             size_slider.set(s)
             app.set_font_size(s)

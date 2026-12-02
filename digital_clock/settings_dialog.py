@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
-from .themes import DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
+from .themes import DATE_FORMATS, DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE
 
 if TYPE_CHECKING:
     from .app import DigitalClockApp
@@ -23,7 +23,7 @@ def open_settings_dialog(app: DigitalClockApp) -> None:
     t = app.current_theme()
     win = ctk.CTkToplevel(app.root)
     win.title("Digital Clock — Settings")
-    win.geometry("440x400")
+    win.geometry("450x460")
     win.resizable(False, False)
     win.configure(fg_color=t["bg"])
     win.after(100, win.lift)
@@ -106,6 +106,38 @@ def open_settings_dialog(app: DigitalClockApp) -> None:
                     pass
         app.apply_theme()
 
+    # Date format row
+    date_row = ctk.CTkFrame(container, fg_color="transparent")
+    date_row.pack(fill="x", pady=(8, 4))
+    ctk.CTkLabel(
+        date_row,
+        text="Date Format",
+        font=app.font_ui,
+        text_color=t["fg"],
+    ).pack(side="left")
+
+    format_names = [label for label, _ in DATE_FORMATS]
+    date_var = tk.StringVar(value=format_names[app.date_format_index])
+
+    def on_date_select(choice: str) -> None:
+        if choice in format_names:
+            app.set_date_format(format_names.index(choice))
+
+    ctk.CTkOptionMenu(
+        date_row,
+        values=format_names,
+        variable=date_var,
+        width=164,
+        fg_color=t["surface"],
+        button_color=t["accent"],
+        button_hover_color=t["accent_hover"],
+        text_color=t["fg"],
+        dropdown_fg_color=t["surface"],
+        dropdown_text_color=t["fg"],
+        dropdown_hover_color=t["hover"],
+        command=on_date_select,
+    ).pack(side="right")
+
     # Font size slider
     size_label_var = tk.StringVar(value=f"Clock Font Size: {app.clock_font_size} pt")
     ctk.CTkLabel(
@@ -113,7 +145,7 @@ def open_settings_dialog(app: DigitalClockApp) -> None:
         textvariable=size_label_var,
         font=app.font_ui,
         text_color=t["fg"],
-    ).pack(anchor="w", pady=(16, 4))
+    ).pack(anchor="w", pady=(14, 4))
 
     def on_size_slide(val: float) -> None:
         size = int(round(val))
@@ -154,6 +186,7 @@ def open_settings_dialog(app: DigitalClockApp) -> None:
         app.reset_appearance()
         size_slider.set(DEFAULT_FONT_SIZE)
         size_label_var.set(f"Clock Font Size: {DEFAULT_FONT_SIZE} pt")
+        date_var.set(DATE_FORMATS[0][0])
         bg_hex_var.set(app.current_theme()["bg"])
         fg_hex_var.set(app.current_theme()["fg"])
 

@@ -29,7 +29,8 @@ class DigitalClockApp:
         self.root = root
         self.root.title("Digital Clock")
         self.root.geometry("760x500")
-        self.root.minsize(640, 300)
+        self.root.minsize(640, 340)
+        self.root.resizable(False, False)
 
         self.mono_family = pick_mono_family(root)
         self.sans_family = pick_sans_family(root)
@@ -85,6 +86,7 @@ class DigitalClockApp:
         self.font_meta = ctk.CTkFont(family=self.mono_family, size=11)
         self.font_ui = ctk.CTkFont(family=self.sans_family, size=12, weight="bold")
         self.font_ui_sm = ctk.CTkFont(family=self.sans_family, size=11)
+        self.font_alarm_input = ctk.CTkFont(family=self.mono_family, size=18, weight="bold")
 
         self._build_menu()
         self._build_ui()
@@ -207,46 +209,7 @@ class DigitalClockApp:
         )
         self.btn_theme.pack(side="left")
 
-        # Main central display
-        self.center_frame = ctk.CTkFrame(self.root, fg_color="transparent")
-        self.center_frame.pack(expand=True, fill="both", padx=24, pady=12)
-
-        self.time_row = ctk.CTkFrame(self.center_frame, fg_color="transparent")
-        self.time_row.pack(expand=True)
-
-        self.lbl_time = ctk.CTkLabel(
-            self.time_row,
-            text="00:00:00",
-            font=self.font_clock,
-            fg_color="transparent",
-        )
-        self.lbl_time.pack(side="left", anchor="s")
-
-        self.lbl_ampm = ctk.CTkLabel(
-            self.time_row,
-            text="",
-            font=self.font_ampm,
-            fg_color="transparent",
-        )
-        self.lbl_ampm.pack(side="left", anchor="s", padx=(10, 0), pady=(0, 12))
-
-        self.lbl_subtitle = ctk.CTkLabel(
-            self.center_frame,
-            text="",
-            font=self.font_date,
-            fg_color="transparent",
-        )
-        self.lbl_subtitle.pack(pady=(4, 0))
-
-        self.lbl_meta = ctk.CTkLabel(
-            self.center_frame,
-            text="",
-            font=self.font_meta,
-            fg_color="transparent",
-        )
-        self.lbl_meta.pack(pady=(4, 0))
-
-        # Mode-specific interactive controls
+        # Mode-specific interactive controls (packed BEFORE center_frame so large fonts never hide options)
         self.controls_frame = ctk.CTkFrame(self.root, fg_color="transparent")
         self.controls_frame.pack(fill="x", side="bottom", padx=20, pady=(4, 14))
 
@@ -282,6 +245,48 @@ class DigitalClockApp:
             fg_color="transparent",
         )
         self.lbl_shortcuts.pack(side="right")
+
+        # Main central display (packed last with expand=True so header & controls always stay visible)
+        self.center_frame = ctk.CTkFrame(self.root, fg_color="transparent")
+        self.center_frame.pack(expand=True, fill="both", padx=24, pady=12)
+
+        self.display_stack = ctk.CTkFrame(self.center_frame, fg_color="transparent")
+        self.display_stack.pack(expand=True)
+
+        self.time_row = ctk.CTkFrame(self.display_stack, fg_color="transparent")
+        self.time_row.pack()
+
+        self.lbl_time = ctk.CTkLabel(
+            self.time_row,
+            text="00:00:00",
+            font=self.font_clock,
+            fg_color="transparent",
+        )
+        self.lbl_time.pack(side="left", anchor="s")
+
+        self.lbl_ampm = ctk.CTkLabel(
+            self.time_row,
+            text="",
+            font=self.font_ampm,
+            fg_color="transparent",
+        )
+        self.ampm_packed = False
+
+        self.lbl_subtitle = ctk.CTkLabel(
+            self.display_stack,
+            text="",
+            font=self.font_date,
+            fg_color="transparent",
+        )
+        self.lbl_subtitle.pack(pady=(6, 0))
+
+        self.lbl_meta = ctk.CTkLabel(
+            self.display_stack,
+            text="",
+            font=self.font_meta,
+            fg_color="transparent",
+        )
+        self.lbl_meta.pack(pady=(4, 0))
 
         self._render_mode_controls()
 
@@ -392,8 +397,9 @@ class DigitalClockApp:
                 ).pack(side="left", padx=3)
 
         elif self.mode == "alarm":
+            row.pack_forget()
             input_row = ctk.CTkFrame(self.mode_controls, fg_color="transparent")
-            input_row.pack(pady=(0, 8))
+            input_row.pack(pady=(0, 8), anchor="center")
 
             ctk.CTkLabel(
                 input_row,
@@ -406,8 +412,10 @@ class DigitalClockApp:
             time_entry = ctk.CTkEntry(
                 input_row,
                 textvariable=self.alarm_time_var,
-                width=92,
-                font=self.font_meta,
+                width=116,
+                height=38,
+                justify="center",
+                font=self.font_alarm_input,
                 fg_color=t["surface"],
                 text_color=t["fg"],
                 border_color=t["border"],
@@ -427,6 +435,7 @@ class DigitalClockApp:
                 input_row,
                 textvariable=self.alarm_label_var,
                 width=148,
+                height=34,
                 font=self.font_ui_sm,
                 fg_color=t["surface"],
                 text_color=t["fg"],
@@ -444,7 +453,7 @@ class DigitalClockApp:
             ).pack(side="left")
 
             action_row = ctk.CTkFrame(self.mode_controls, fg_color="transparent")
-            action_row.pack()
+            action_row.pack(anchor="center")
 
             self.make_button(action_row, "-1h", lambda: self.adjust_alarm(-1, 0), width=54).pack(
                 side="left", padx=2
@@ -558,6 +567,15 @@ class DigitalClockApp:
             self.custom_fg = hex_color
             self.apply_theme()
 
+    def _ensure_window_fits(self) -> None:
+        """Keep the window sized cleanly so neither large fonts nor controls clip."""
+        self.root.update_idletasks()
+        base_w = 680 if self.compact_mode else 760
+        base_h = 370 if self.compact_mode else 500
+        req_w = max(base_w, self.root.winfo_reqwidth() + 16)
+        req_h = max(base_h, self.root.winfo_reqheight() + 12)
+        self.root.geometry(f"{req_w}x{req_h}")
+
     def _apply_clock_font_size(self) -> None:
         effective = (
             max(MIN_FONT_SIZE, int(self.clock_font_size * 0.72))
@@ -566,6 +584,7 @@ class DigitalClockApp:
         )
         self.font_clock.configure(size=effective)
         self.font_ampm.configure(size=max(12, int(effective * 0.28)))
+        self._ensure_window_fits()
 
     def set_font_size(self, size: int) -> None:
         clamped = max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, int(size)))
@@ -588,6 +607,7 @@ class DigitalClockApp:
     def set_mode(self, mode: str) -> None:
         self.mode = mode
         self.apply_theme()
+        self._ensure_window_fits()
 
     def toggle_24h(self) -> None:
         self.is_24h = not self.is_24h
@@ -611,16 +631,14 @@ class DigitalClockApp:
             self.header_frame.pack_configure(padx=14, pady=(10, 4))
             self.center_frame.pack_configure(padx=16, pady=4)
             self.controls_frame.pack_configure(padx=14, pady=(2, 10))
-            self.root.geometry("680x330")
         else:
             self.lbl_meta.pack(pady=(4, 0))
             self.utility_row.pack(fill="x", pady=(12, 0))
             self.header_frame.pack_configure(padx=20, pady=(14, 6))
             self.center_frame.pack_configure(padx=24, pady=12)
             self.controls_frame.pack_configure(padx=20, pady=(4, 14))
-            self.root.geometry("760x500")
-        self._apply_clock_font_size()
         self.apply_theme()
+        self._apply_clock_font_size()
 
     def _on_opacity_change(self, value: float) -> None:
         self.alpha = max(0.45, min(1.0, float(value) / 100.0))
@@ -788,6 +806,18 @@ class DigitalClockApp:
         self.alarm_alert_window = None
         self._render_mode_controls()
 
+    def _set_ampm_text(self, text: str) -> None:
+        if text:
+            self.lbl_ampm.configure(text=text)
+            if not self.ampm_packed:
+                self.lbl_ampm.pack(side="left", anchor="s", padx=(10, 0), pady=(0, 12))
+                self.ampm_packed = True
+        else:
+            if self.ampm_packed:
+                self.lbl_ampm.pack_forget()
+                self.ampm_packed = False
+            self.lbl_ampm.configure(text="")
+
     # Main tick loop
     def _tick(self) -> None:
         now = datetime.datetime.now().astimezone()
@@ -811,11 +841,11 @@ class DigitalClockApp:
             if self.is_24h:
                 fmt = "%H:%M:%S" if self.show_seconds else "%H:%M"
                 self.lbl_time.configure(text=now.strftime(fmt), text_color=t["fg"])
-                self.lbl_ampm.configure(text="")
+                self._set_ampm_text("")
             else:
                 fmt = "%I:%M:%S" if self.show_seconds else "%I:%M"
                 self.lbl_time.configure(text=now.strftime(fmt), text_color=t["fg"])
-                self.lbl_ampm.configure(text=now.strftime("%p"))
+                self._set_ampm_text(now.strftime("%p"))
 
             self.lbl_subtitle.configure(text=now.strftime("%A, %B %d, %Y"))
             tz_name = now.tzname() or "Local"
@@ -842,12 +872,12 @@ class DigitalClockApp:
                 self.lbl_time.configure(
                     text=f"{hours:02d}:{mins:02d}:{secs:02d}", text_color=t["fg"]
                 )
-                self.lbl_ampm.configure(text=f".{centis:02d}")
+                self._set_ampm_text(f".{centis:02d}")
             else:
                 self.lbl_time.configure(
                     text=f"{mins:02d}:{secs:02d}.{centis:02d}", text_color=t["fg"]
                 )
-                self.lbl_ampm.configure(text="")
+                self._set_ampm_text("")
             status = "Running" if self.sw_running else ("Paused" if elapsed > 0 else "Ready")
             self.lbl_subtitle.configure(text=f"Stopwatch · {status}")
             self.lbl_meta.configure(text=f"{len(self.sw_laps)} recorded laps")
@@ -880,7 +910,7 @@ class DigitalClockApp:
                     text=f"{mins:02d}:{secs:02d}",
                     text_color=t["danger"] if self.timer_finished else t["fg"],
                 )
-            self.lbl_ampm.configure(text="")
+            self._set_ampm_text("")
             state_txt = (
                 "Completed"
                 if self.timer_finished
@@ -902,7 +932,7 @@ class DigitalClockApp:
                 text=alarm_str,
                 text_color=t["danger"] if self.alarm_ringing else t["fg"],
             )
-            self.lbl_ampm.configure(text=ampm_str)
+            self._set_ampm_text(ampm_str)
             if self.alarm_ringing:
                 self.lbl_subtitle.configure(text=f"Alarm Ringing · {self.alarm_label}")
             elif self.alarm_armed:

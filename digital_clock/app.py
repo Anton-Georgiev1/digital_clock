@@ -28,8 +28,8 @@ class DigitalClockApp:
     def __init__(self, root: ctk.CTk) -> None:
         self.root = root
         self.root.title("Digital Clock")
-        self.root.geometry("740x490")
-        self.root.minsize(500, 300)
+        self.root.geometry("760x500")
+        self.root.minsize(640, 300)
 
         self.mono_family = pick_mono_family(root)
         self.sans_family = pick_sans_family(root)
@@ -40,7 +40,6 @@ class DigitalClockApp:
         self.theme_index = 0
         self.is_24h = False
         self.show_seconds = True
-        self.always_on_top = False
         self.compact_mode = False
         self.alpha = 1.0
 
@@ -154,17 +153,17 @@ class DigitalClockApp:
         self.mode_bar.pack(side="left")
 
         self.mode_buttons: dict[str, ctk.CTkButton] = {}
-        for key, label in [
-            ("clock", "Clock"),
-            ("stopwatch", "Stopwatch"),
-            ("timer", "Timer"),
-            ("alarm", "Alarm"),
+        for key, label, btn_w in [
+            ("clock", "Clock", 76),
+            ("stopwatch", "Stopwatch", 90),
+            ("timer", "Timer", 76),
+            ("alarm", "Alarm", 76),
         ]:
             btn = ctk.CTkButton(
                 self.mode_bar,
                 text=label,
                 font=self.font_ui,
-                width=86,
+                width=btn_w,
                 height=32,
                 corner_radius=8,
                 command=lambda m=key: self.set_mode(m),
@@ -179,29 +178,18 @@ class DigitalClockApp:
             self.window_bar,
             text="Settings",
             font=self.font_ui_sm,
-            width=74,
+            width=76,
             height=30,
             corner_radius=8,
             command=lambda: open_settings_dialog(self),
         )
         self.btn_settings.pack(side="left", padx=(0, 6))
 
-        self.btn_pin = ctk.CTkButton(
-            self.window_bar,
-            text="Pin",
-            font=self.font_ui_sm,
-            width=64,
-            height=30,
-            corner_radius=8,
-            command=self.toggle_topmost,
-        )
-        self.btn_pin.pack(side="left", padx=(0, 6))
-
         self.btn_compact = ctk.CTkButton(
             self.window_bar,
             text="Compact",
             font=self.font_ui_sm,
-            width=76,
+            width=78,
             height=30,
             corner_radius=8,
             command=self.toggle_compact,
@@ -212,7 +200,7 @@ class DigitalClockApp:
             self.window_bar,
             text="Theme",
             font=self.font_ui_sm,
-            width=116,
+            width=118,
             height=30,
             corner_radius=8,
             command=self.cycle_theme,
@@ -305,8 +293,6 @@ class DigitalClockApp:
         self.root.bind("T", lambda _e: self._if_not_entry(self.cycle_theme))
         self.root.bind("m", lambda _e: self._if_not_entry(self.toggle_compact))
         self.root.bind("M", lambda _e: self._if_not_entry(self.toggle_compact))
-        self.root.bind("p", lambda _e: self._if_not_entry(self.toggle_topmost))
-        self.root.bind("P", lambda _e: self._if_not_entry(self.toggle_topmost))
         self.root.bind("s", lambda _e: self._if_not_entry(lambda: open_settings_dialog(self)))
         self.root.bind("S", lambda _e: self._if_not_entry(lambda: open_settings_dialog(self)))
 
@@ -522,12 +508,6 @@ class DigitalClockApp:
             hover_color=t["hover"],
             text_color=t["fg"],
         )
-        self.btn_pin.configure(
-            fg_color=t["accent"] if self.always_on_top else t["surface"],
-            hover_color=t["accent_hover"] if self.always_on_top else t["hover"],
-            text_color=t["accent_fg"] if self.always_on_top else t["fg"],
-            text="Pinned" if self.always_on_top else "Pin",
-        )
         self.btn_compact.configure(
             fg_color=t["accent"] if self.compact_mode else t["surface"],
             hover_color=t["accent_hover"] if self.compact_mode else t["hover"],
@@ -578,11 +558,19 @@ class DigitalClockApp:
             self.custom_fg = hex_color
             self.apply_theme()
 
+    def _apply_clock_font_size(self) -> None:
+        effective = (
+            max(MIN_FONT_SIZE, int(self.clock_font_size * 0.72))
+            if self.compact_mode
+            else self.clock_font_size
+        )
+        self.font_clock.configure(size=effective)
+        self.font_ampm.configure(size=max(12, int(effective * 0.28)))
+
     def set_font_size(self, size: int) -> None:
         clamped = max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, int(size)))
         self.clock_font_size = clamped
-        self.font_clock.configure(size=clamped)
-        self.font_ampm.configure(size=max(12, int(clamped * 0.28)))
+        self._apply_clock_font_size()
 
     def select_theme(self, index: int) -> None:
         self.theme_index = index % len(self.theme_names)
@@ -615,19 +603,23 @@ class DigitalClockApp:
         self.custom_fg = None
         self.apply_theme()
 
-    def toggle_topmost(self) -> None:
-        self.always_on_top = not self.always_on_top
-        self.root.attributes("-topmost", self.always_on_top)
-        self.apply_theme()
-
     def toggle_compact(self) -> None:
         self.compact_mode = not self.compact_mode
         if self.compact_mode:
-            self.controls_frame.pack_forget()
-            self.root.geometry("520x250")
+            self.lbl_meta.pack_forget()
+            self.utility_row.pack_forget()
+            self.header_frame.pack_configure(padx=14, pady=(10, 4))
+            self.center_frame.pack_configure(padx=16, pady=4)
+            self.controls_frame.pack_configure(padx=14, pady=(2, 10))
+            self.root.geometry("680x330")
         else:
-            self.controls_frame.pack(fill="x", side="bottom", padx=20, pady=(4, 14))
-            self.root.geometry("740x490")
+            self.lbl_meta.pack(pady=(4, 0))
+            self.utility_row.pack(fill="x", pady=(12, 0))
+            self.header_frame.pack_configure(padx=20, pady=(14, 6))
+            self.center_frame.pack_configure(padx=24, pady=12)
+            self.controls_frame.pack_configure(padx=20, pady=(4, 14))
+            self.root.geometry("760x500")
+        self._apply_clock_font_size()
         self.apply_theme()
 
     def _on_opacity_change(self, value: float) -> None:
